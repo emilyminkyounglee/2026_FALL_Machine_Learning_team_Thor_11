@@ -176,7 +176,7 @@ YR_OpenWorld_Bottomup/               # Open Bottom-up run_experiment
 
 각 `run_experiment(*, inputs, output_dir)`는 공통 로더의 반환값과 run.py가 만든 새 결과 폴더를 받습니다.
 팀원 파일을 직접 실행하는 대신 레포 루트의 run.py를 사용합니다.
-`src/models.py`, `src/tuning.py`, `src/final.py` 등의 기존 통합 뼈대와
+모델 생성·튜닝·평가는 각 팀원 실험 파일에서 수행합니다.
 `notebooks/reference/`의 과거 자료는 이 실행 경로에서 사용하지 않습니다.
 
 ## 학습 없는 연결 검사

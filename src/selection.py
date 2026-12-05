@@ -1,10 +1,9 @@
-#choose bottom-up or top-down feature exploration
+"""공통 전처리에서 사용하는 초기 피처 후보 선정."""
 
 import pandas as pd
 
 from sklearn.feature_selection import mutual_info_classif
 from sklearn.preprocessing import StandardScaler
-from pathlib import Path
 
 
 def select_initial_candidates(
@@ -67,32 +66,3 @@ def select_initial_candidates(
 
     ranking = pd.DataFrame(decisions).set_index("feature")
     return {"features": selected, "ranking": ranking}
-
-
-def run_selection(
-    *,
-    inputs: dict,
-    config: dict,
-    model_name: str,
-    strategy: str,
-    output_dir: Path,
-) -> dict:
-    """
-    입력: 공통 inputs, 모델, 전략, selection 설정, 저장 기준 폴더.
-    반환: 공통 result.
-
-    records에는 후보별 피처 목록·validation 지표·추가/제거 이력 기록.
-    최종 선택 피처는 다음 tune/compare 단계가 읽을 수 있게 저장.
-
-    모델 설정:
-        tuning_result가 있으면 해당 설정을 읽음.
-        없으면 model_params의 명시적 설정을 사용.
-    """
-    # TODO: closed bottom_up → bottom_up_selection 코드 연결.
-    # TODO: closed top_down → backward_elimination 코드 연결.
-    # TODO: open top_down → td_score 및 제거 반복 코드 연결.
-    # TODO: open bottom_up → 링크를 받은 뒤 연결.
-    # 결과 목록만 불러오는 것으로 bottom-up 탐색을 대신하지 않음.
-    # TODO: 선택 이력과 선택 결과를 고유 실행 폴더에 저장.
-    # test는 사용하지 않음.
-    raise NotImplementedError("실험별 피처 선택 구현 필요")

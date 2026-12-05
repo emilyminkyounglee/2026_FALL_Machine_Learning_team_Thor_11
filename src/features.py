@@ -139,7 +139,7 @@ def extract_features(trace) -> dict:
         "outgoing_fraction": n_out / n,
         "duration_seconds": duration,
         "packets_per_second": n / duration if duration > 0 else 0.0,
-        "iat_mean": mean_or_zero(iat),
+        "iat_mean": mean_or_zero(iat), 
         "iat_std": std_or_zero(iat),
         "iat_median": float(np.median(iat)) if len(iat) else 0.0,
         "iat_p90": float(np.quantile(iat, 0.90)) if len(iat) else 0.0,
