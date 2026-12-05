@@ -77,7 +77,7 @@ python run.py --experiment open_multiclass --strategy top_down --check-only
 | Open-world binary | 20,300 | 4,350 | 4,350 | 2 |
 | Open-world multiclass | 20,300 | 4,350 | 4,350 | 96 |
 
-## 3. 실험 실행 (팀원 담당)
+## 3. 실험 실행 
 
 ```bash
 # Closed-world Bottom-up
