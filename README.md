@@ -23,8 +23,11 @@ Colab에서도 레포를 작업 디렉터리로 설정하고 같은 명령을 �
 
 ## 1. 공통 데이터 준비 (팀에서 한 번)
 
-수업에서 제공된 원본 데이터 두 개를 다음 위치에 넣습니다.
-데이터는 Git에 포함되지 않으며 수업 데이터 또는 팀 공유 데이터를 별도로 받아야 합니다.
+[공유 Google Drive 폴더](https://drive.google.com/drive/folders/1dJ-tQItZIrpkDRLGFVkdqyN8g2a8GDYX)에서
+`mon_standard`와 `un_mon10` 데이터를 다운로드한 뒤 `data/raw/`에 넣습니다.
+압축 파일이면 먼저 압축을 풀고, 실제 PKL 파일명을 아래와 같이 맞춥니다.
+특히 unmonitored 데이터의 파일명이 `un_mon10.pkl`이면 코드에서 사용하는 `unmon_standard10.pkl`로 변경합니다.
+원본 데이터는 Git에 포함되지 않습니다.
 
 ```text
 data/raw/
@@ -66,6 +69,8 @@ python run.py --experiment closed_world --strategy bottom_up --check-only
 python run.py --experiment closed_world --strategy top_down --check-only
 python run.py --experiment open_binary --strategy top_down --check-only
 python run.py --experiment open_multiclass --strategy top_down --check-only
+python run.py --experiment open_binary --strategy bottom_up --check-only
+python run.py --experiment open_multiclass --strategy bottom_up --check-only
 ```
 
 `--check-only`는 해당 실험 모듈 import, 필수 열·피처 목록·라벨·분할·입력 해시를 확인합니다.
@@ -86,6 +91,12 @@ python run.py --experiment closed_world --strategy bottom_up
 # Closed-world Top-down
 python run.py --experiment closed_world --strategy top_down
 
+# Open-world Bottom-up: 이진 분류
+python run.py --experiment open_binary --strategy bottom_up
+
+# Open-world Bottom-up: 96클래스 분류
+python run.py --experiment open_multiclass --strategy bottom_up
+
 # Open-world Top-down: 이진 분류
 python run.py --experiment open_binary --strategy top_down
 
@@ -94,7 +105,7 @@ python run.py --experiment open_multiclass --strategy top_down
 ```
 
 각 명령은 RF, RBF-SVM, LR을 모두 대상으로 **피처 선택 → 튜닝 → test 평가 → 표·그래프 저장**을 수행합니다.
-Open-world는 지정한 시나리오만 실행합니다. Bottom-up 코드는 아직 제공되지 않아 명확한 오류로 종료합니다.
+Open-world는 Bottom-up과 Top-down 모두 지정한 시나리오만 실행합니다.
 이 실행 경로에서는 예전 `--stage`, `--model`, `--results` 옵션을 사용하지 않습니다.
 
 공통 입력과 결과 폴더를 직접 지정할 수도 있습니다.
@@ -122,9 +133,10 @@ python run.py --experiment open_binary --strategy top_down --data-dir /path/to/s
 |---|---|
 | Closed Bottom-up | `validation_summary.csv`, `before_test_metrics.csv`, `after_test_metrics.csv`, `*.jpeg`, 모델 `*.joblib`, 체크포인트 JSON |
 | Closed Top-down | `closed_topdown_summary.csv`, `closed_topdown_test.csv`, `topdown_*.csv`, `tuning_*.csv`, `*.jpg` |
+| Open Bottom-up | `selected_k.csv`, `forward_*.csv`, `tuning_*.csv`, `before_after.csv`, `before_after_summary.csv`, `test_results.csv`, `test_predictions_*.csv`, `figures/*.jpg` |
 | Open Top-down | `topdown_steps.csv`, `topdown_selected.json`, `tuning_summary.csv`, `tuned_selected.json`, `final_test_summary.csv`, `*.jpg` |
 
-Closed Top-down은 결과 폴더 옆에 `<실행폴더명>_results.zip`도 만듭니다.
+Closed Top-down은 결과 폴더 옆에 `<실행폴더명>_results.zip`, Open Bottom-up은 `<실행폴더명>.zip`도 만듭니다.
 수치 CSV는 대체로 0~1 비율이고 그래프는 백분율로 표시합니다. 표의 열 이름과 그래프 축을 확인합니다.
 
 ## 유지한 실험 조건
@@ -133,16 +145,18 @@ Closed Top-down은 결과 폴더 옆에 `<실행폴더명>_results.zip`도 만�
 - 초기 RF: 300 trees, max_depth=None, min_samples_leaf=1, max_features=sqrt, class_weight=None.
 - 초기 SVM: RBF kernel, C=1, gamma=scale, class_weight=None.
 - 초기 LR: C=1, solver=lbfgs, max_iter=3000, class_weight=None.
-- Closed Bottom-up의 RF는 메모리 절약을 위해 n_jobs=1, 두 Top-down은 n_jobs=-1입니다.
+- Closed Bottom-up의 RF는 메모리 절약을 위해 n_jobs=1, 나머지 세 코드는 n_jobs=-1입니다. Open Bottom-up의 LR/SVM 후보 평가도 joblib으로 병렬 실행합니다.
 - Closed Bottom-up은 validation accuracy 최고점의 피처 조합을 선택합니다.
-- 두 Top-down은 validation 최고점에서 1%p 이내인 가장 작은 피처 조합을 선택합니다.
+- 두 Top-down과 Open Bottom-up은 validation 최고점에서 1%p 이내인 가장 작은 피처 조합을 선택합니다.
 - 튜닝 탐색 범위는 팀원별 기존 범위를 유지했습니다. 동일한 탐색 범위로 바꾼 것이 아닙니다.
 - Closed-world는 Accuracy, Macro Precision/Recall, 사이트별 OvR ROC를 평가합니다.
   Bottom-up은 Macro-F1과 클래스별 AUC의 평균도 저장합니다.
   Top-down AUC는 고정 FPR grid에서 보간한 macro ROC 곡선의 면적입니다.
-- Closed Bottom-up / Open Top-down은 튜닝 전후를 test에서 평가하고, Closed Top-down은 튜닝 후를 평가합니다.
+- Closed Bottom-up / Open Bottom-up / Open Top-down은 튜닝 전후를 test에서 평가하고, Closed Top-down은 튜닝 후를 평가합니다.
 - Open-world는 validation FPR ≤ 1%에서 binary는 detection TPR, multiclass는 correct-site TPR로 선택합니다.
   이 임계값을 test에 그대로 적용하므로 test FPR이 1% 이하라고 보장되지는 않습니다.
+- Open Bottom-up은 동점 후보를 validation ROC-AUC로 비교합니다. RF의 튜닝 전후 validation 비교는
+  시드 `[42, 0, 1, 2, 3]`을 사용하고 LR/SVM은 시드 42만 사용합니다. Test는 모든 모델이 시드 42입니다.
 - Open-world multiclass의 Precision/Recall은 unknown을 포함한 96개 클래스의 macro 평균입니다.
   **Open-world ROC/AUC는 두 시나리오 모두 monitored 대 unmonitored 탐지 지표**입니다.
 
@@ -157,6 +171,7 @@ configs/                            # 공통 전처리 설정과 데이터 경�
 LSW_ClosedWorld_Bottomup/             # Closed Bottom-up run_experiment
 KNE_ClosedWorld-Topdown/              # Closed Top-down run_experiment
 Openworld_Topdown/                   # Open Top-down run_experiment
+YR_OpenWorld_Bottomup/               # Open Bottom-up run_experiment
 ```
 
 각 `run_experiment(*, inputs, output_dir)`는 공통 로더의 반환값과 run.py가 만든 새 결과 폴더를 받습니다.
@@ -170,5 +185,5 @@ Openworld_Topdown/                   # Open Top-down run_experiment
 python -m unittest discover -s tests -v
 ```
 
-공통 데이터의 분할·후보를 유지하는지, 지원하는 네 명령이 담당 함수로 연결되는지,
+공통 데이터의 분할·후보를 유지하는지, 지원하는 여섯 명령이 담당 함수로 연결되는지,
 입력 오류와 기존 출력 폴더를 거부하는지 확인합니다. 모델 학습은 실행하지 않습니다.

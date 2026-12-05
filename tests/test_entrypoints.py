@@ -125,10 +125,11 @@ class EntryPointTests(unittest.TestCase):
         self.assertEqual(marker.read_text(), 'original')
         self.assertEqual([p.name for p in output.iterdir()], ['keep.txt'])
 
-    def test_open_bottomup_is_explicitly_unsupported(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
-            self.invoke('open_binary', 'bottom_up', '--check-only')
-        self.assertEqual(error.exception.code, 2)
+    def test_open_bottomup_runs_only_requested_scenario(self):
+        for experiment, scenario in [('open_binary', 'binary'), ('open_multiclass', 'multiclass96')]:
+            module = run.load_experiment_module(experiment, 'bottom_up')
+            self.assertEqual(module.experiment_paths(experiment),
+                             [(scenario, family) for family in ('RF', 'LR', 'SVM_RBF')])
 
 
 if __name__ == '__main__':

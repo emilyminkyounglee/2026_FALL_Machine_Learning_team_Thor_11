@@ -17,6 +17,8 @@ EXPERIMENT_FILES = {
     ('closed_world', 'top_down'): 'KNE_ClosedWorld-Topdown/thor_closedworld_topdown_ipynb.py',
     ('open_binary', 'top_down'): 'Openworld_Topdown/thor_openworld_topdown.py',
     ('open_multiclass', 'top_down'): 'Openworld_Topdown/thor_openworld_topdown.py',
+    ('open_binary', 'bottom_up'): 'YR_OpenWorld_Bottomup/thor_openworld_bottomup_v2.py',
+    ('open_multiclass', 'bottom_up'): 'YR_OpenWorld_Bottomup/thor_openworld_bottomup_v2.py',
 }
 
 
@@ -41,7 +43,7 @@ def parse_args():
     )
     args = parser.parse_args()
     if (args.experiment, args.strategy) not in EXPERIMENT_FILES:
-        parser.error('Open-world Bottom-up 코드는 아직 없어 실행할 수 없습니다.')
+        parser.error('지원하지 않는 실험과 전략 조합입니다.')
     return args
 
 

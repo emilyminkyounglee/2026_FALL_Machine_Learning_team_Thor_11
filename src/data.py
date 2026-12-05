@@ -442,7 +442,7 @@ def prepare_shared_data(*, config: dict) -> Path:
 
 
 def load_experiment_inputs(*, data_dir, experiment: str) -> dict:
-    """세 팀원 실험의 공통 입력. 저장된 피처·분할·후보 순서를 그대로 읽습니다.
+    """네 팀원 실험의 공통 입력. 저장된 피처·분할·후보 순서를 그대로 읽습니다.
 
     table: sample_id 열을 포함한 전체 40개 피처 테이블.
     parts: 실험 대상의 train/validation/test DataFrame. closed는 monitored만 포함.
