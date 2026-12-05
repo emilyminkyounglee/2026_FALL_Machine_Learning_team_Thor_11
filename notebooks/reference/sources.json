@@ -1,0 +1,45 @@
+{
+  "purpose": "Original notebook references for the run.py migration; not executed during review.",
+  "retrieved_date": "2026-11-27",
+  "sources": [
+    {
+      "file": "Thor_closed_world_Topdown.ipynb",
+      "source": "https://drive.google.com/file/d/1CLazAKc5jAYIk96WwbGDLNREfkwFQy08/view",
+      "sha256": "bc8a7656cdac7e27d2c2138ff535a784c9b079417016786275e9805a81e541ed",
+      "cells": 23
+    },
+    {
+      "file": "Thor_Closed_Bottomup.ipynb",
+      "source": "https://drive.google.com/file/d/1S6wgI0WCxSfOCin8Jp-p8DTaXzUa_XhG/view",
+      "sha256": "7c46bf8c72eead3c7d9c3b369344029ca9df61b1666894f0bb5b352e4efbf6be",
+      "cells": 70
+    },
+    {
+      "file": "Thor_openworld_Jihyeon.ipynb",
+      "source": "https://colab.research.google.com/drive/1LdrWBeQWlTi7-1IHvA1Q8KkgZM0oi6Nc",
+      "sha256": "cfbe437dfcaccd26a0fa9d30d5b46e1da3ddc26f76847a8409b2db8e1db76cf8",
+      "cells": 19
+    },
+    {
+      "file": "Thor_openworld_tuning_Yuri.ipynb",
+      "source": "attachment in ChatGPT conversation 6b0939ff-b850-83ec-8b46-f171925adff0",
+      "sha256": "56dcea09a26eb4d74f167be134c4d95e312334142483d27f3d387e7e1c912d5f",
+      "cells": 14
+    },
+    {
+      "file": "Thor_openworld_analysis_Yuri.ipynb",
+      "source": "attachment in ChatGPT conversation 6b0939ff-b850-83ec-8b46-f171925adff0",
+      "sha256": "64145e6fc3f2355ff3d96c26bd157a56d2ef59a3eb314532228804b6f77aa182",
+      "cells": 32
+    }
+  ],
+  "migration_notes": {
+    "entrypoint": "run.py: experiment selects closed_world/open_binary/open_multiclass; stage selects tuning, feature selection, comparison, final evaluation or report.",
+    "closed_topdown": "Tune all 15 features -> backward elimination with tuned model -> choose smallest subset within 0.01 accuracy of maximum -> retune selected subset. Also includes 15 vs 40, feature group additions, extended tuning and RF same-condition 5-seed comparison.",
+    "closed_bottomup": "Extract 40 features and shared split -> initial 15 candidates via train-only MI/correlation -> forward selection using baseline models -> best validation subset -> tuning and extended tuning -> refit on train+validation -> test. Additional RF/SVM experiment uses 19 candidates (15+4 position features).",
+    "protocol_difference": "Closed topdown same-condition RF test trains on train only, 5 seeds, sample std ddof=1. Closed bottomup final test refits train+validation, seed 42. Preserve these as distinct experiment recipes; do not silently merge as a controlled comparison.",
+    "openworld": "Use validation for model/feature/threshold selection; final openworld model stays train-only and validation threshold is applied to test. Jihyeon notebook includes RF backward elimination, 5-seed subset comparison, final test; bottom-up subsets are imported lists, not a forward-selection implementation.",
+    "missing_inputs": "Raw PKL data or feature_outputs.zip is still required to verify numerical reproduction. Open-world bottom-up search source has not been supplied.",
+    "implementation_status": "Repository contains scaffold placeholders. No executable pipeline implementation or model training has been performed in this review."
+  }
+}

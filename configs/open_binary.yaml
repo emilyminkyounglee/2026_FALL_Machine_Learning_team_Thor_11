@@ -1,1 +1,12 @@
-open_binary.yaml
+experiment: open_binary
+
+data:
+  raw_directory: data/raw
+  directory: data/processed/feature_outputs
+
+preprocessing:
+  seed: 42
+  n_features: 15
+  corr_limit: 0.90
+
+# TODO: 팀원별 튜닝·피처 선택·비교·최종 평가 설정 추가.

@@ -1,0 +1,10 @@
+# 공통 전처리와 세 실험의 필수 패키지. 실제 실행 버전은 run_manifest.json에 기록됩니다.
+numpy
+pandas
+scipy
+scikit-learn
+matplotlib
+PyYAML
+joblib
+# 선택: Closed Bottom-up의 RAM 사용량 표시 (없어도 실험은 실행됩니다).
+# psutil

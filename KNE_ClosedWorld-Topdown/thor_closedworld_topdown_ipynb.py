@@ -7,14 +7,10 @@ Original file is located at
     https://colab.research.google.com/drive/1wzDBzxhdb8CQLDXMN2foORCSFBjC5LuY
 """
 
-#1 features.zip -> content폴더에 넣고 실행
-import json, time, shutil
+# run.py에서 호출합니다. 이 모듈을 import하는 것만으로는 학습하지 않습니다.
+import time, shutil
 from pathlib import Path
-from zipfile import ZipFile
 import numpy as np, pandas as pd
-import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgb
-from IPython.display import display
 from sklearn.base import clone
 from sklearn.model_selection import ParameterGrid
 from sklearn.pipeline import make_pipeline
@@ -24,8 +20,6 @@ from sklearn.svm import SVC
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_curve, auc
 
-ZIP_PATH = Path('/content/feature_outputs.zip')
-OUT = Path('/content/closed_topdown'); OUT.mkdir(exist_ok=True)
 SEED = 42
 TOL = 0.01                                           # 최고점에서 1%p 이내 중 가장 적은 k
 PROBLEM, APPROACH = 'Closed-world', 'Top-down'
@@ -34,17 +28,13 @@ COLORS = {'Random Forest': '#17679D', 'RBF-SVM': '#BB5225', 'Logistic Regression
 
 def shade(color, k):
     """같은 모델 색의 명도 변화: k=0 원색, k가 클수록 밝아짐"""
+    from matplotlib.colors import to_rgb
+
     r, g, b = to_rgb(color)
     return (r + (1 - r) * k, g + (1 - g) * k, b + (1 - b) * k)
 
 def title(stage):
     return f'{PROBLEM} | {APPROACH} | {stage}'
-
-def save_jpeg(fig, name):
-    path = OUT / f'{name}.jpg'
-    fig.savefig(path, format='jpeg', dpi=200, bbox_inches='tight', facecolor='white',
-                pil_kwargs={'quality': 95})
-    print('저장:', path)
 
 #공통 하이퍼파라미터
 def common_model(name):
@@ -58,172 +48,185 @@ def common_model(name):
     return make_pipeline(StandardScaler(), LogisticRegression(C=1.0, solver='lbfgs',
                                                               max_iter=3000, class_weight=None))
 
-#2
-with ZipFile(ZIP_PATH) as z:
-    def member(base):
-        hits = [p for p in z.namelist() if Path(p).name == base and '__MACOSX' not in p]
-        assert len(hits) == 1, (base, hits)
-        return z.open(hits[0])
-    df = pd.read_csv(member('features_40_with_labels_and_splits.csv'))
-    settings = json.load(member('selection_settings.json'))
+def run_experiment(*, inputs, output_dir):
+    """공통 데이터로 피처 선택 → 튜닝 → test 평가를 실행하고 결과 폴더를 반환합니다.
 
-FEATURES = list(settings['closed_features'])         # closed 후보 15개
-closed = df[df['is_monitored'] == 1]
-def split(name):
-    p = closed[closed['split'] == name]
-    return p[FEATURES], p['site_label'].astype(int)
-X_tr, y_tr = split('train'); X_va, y_va = split('validation'); X_te, y_te = split('test')
+    모델, 탐색 범위, 피처 선택 기준과 평가 계산은 기존 팀원 코드를 유지합니다.
+    inputs는 src.data.load_experiment_inputs의 반환값입니다.
+    output_dir는 run.py가 생성한 실행별 폴더입니다.
+    """
+    FEATURES = list(inputs['features'])
+    splits = {name: (part.set_index('sample_id')[FEATURES],
+                     part.set_index('sample_id')['site_label'].astype(int))
+              for name, part in inputs['parts'].items()}
+    X_tr, y_tr = splits['train']
+    X_va, y_va = splits['validation']
+    X_te, y_te = splits['test']
+    # 터미널에서 창을 띄우지 않고 기존 그래프를 JPEG로 저장합니다.
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
 
-print('피처', len(FEATURES), '| train', X_tr.shape, '| validation', X_va.shape, '| test', X_te.shape)
-assert len(FEATURES) == 15 and y_tr.nunique() == y_va.nunique() == y_te.nunique()
+    OUT = Path(output_dir)
+    print('결과 폴더:', OUT)
+    print('피처', len(FEATURES), '| train', X_tr.shape,
+          '| validation', X_va.shape, '| test', X_te.shape)
 
-#3
-def val_score(model, feats):
-    m = clone(model).fit(X_tr[list(feats)], y_tr)
-    return accuracy_score(y_va, m.predict(X_va[list(feats)]))
+    def save_jpeg(fig, name):
+        path = OUT / f'{name}.jpg'
+        fig.savefig(path, format='jpeg', dpi=200, bbox_inches='tight', facecolor='white',
+                    pil_kwargs={'quality': 95})
+        print('저장:', path)
 
-def backward_elimination(name):
-    model, feats = common_model(name), list(FEATURES)
-    hist = [{'n_features': len(feats), 'removed': None, 'val_acc': val_score(model, feats),
-             'features': ', '.join(feats)}]
-    print(f'{name} | 15개 | acc {hist[0]["val_acc"]:.4f}')
-    while len(feats) > 1:
-        trials = {f: val_score(model, [x for x in feats if x != f]) for f in feats}
-        drop = max(trials, key=trials.get)
-        feats.remove(drop)
-        hist.append({'n_features': len(feats), 'removed': drop, 'val_acc': trials[drop],
-                     'features': ', '.join(feats)})
-        print(f'{name} | {len(feats):2d}개 | 제거 {drop} | acc {trials[drop]:.4f}')
-        pd.DataFrame(hist).to_csv(OUT / f'topdown_{name}.csv', index=False)
-    return pd.DataFrame(hist)
+    #3
+    def val_score(model, feats):
+        m = clone(model).fit(X_tr[list(feats)], y_tr)
+        return accuracy_score(y_va, m.predict(X_va[list(feats)]))
 
-def choose_k(hist):
-    best = hist['val_acc'].max()
-    ok = hist[hist['val_acc'] >= best - TOL]          #최고점에서 1%p 이내
-    return ok.sort_values('n_features').iloc[0]       #가장 적은 개수
+    def backward_elimination(name):
+        model, feats = common_model(name), list(FEATURES)
+        hist = [{'n_features': len(feats), 'removed': None, 'val_acc': val_score(model, feats),
+                 'features': ', '.join(feats)}]
+        print(f'{name} | 15개 | acc {hist[0]["val_acc"]:.4f}')
+        while len(feats) > 1:
+            trials = {f: val_score(model, [x for x in feats if x != f]) for f in feats}
+            drop = max(trials, key=trials.get)
+            feats.remove(drop)
+            hist.append({'n_features': len(feats), 'removed': drop, 'val_acc': trials[drop],
+                         'features': ', '.join(feats)})
+            print(f'{name} | {len(feats):2d}개 | 제거 {drop} | acc {trials[drop]:.4f}')
+            pd.DataFrame(hist).to_csv(OUT / f'topdown_{name}.csv', index=False)
+        return pd.DataFrame(hist)
 
-history = {}
+    def choose_k(hist):
+        best = hist['val_acc'].max()
+        ok = hist[hist['val_acc'] >= best - TOL]          #최고점에서 1%p 이내
+        return ok.sort_values('n_features').iloc[0]       #가장 적은 개수
 
-#4
-for name in MODELS:
-    t0 = time.time()
-    history[name] = backward_elimination(name)
-    print(f'--- {name} 완료 ({(time.time() - t0) / 60:.1f}분)\n')
+    history = {}
 
-#5 튜닝 전 결과 + 그래프
-before = {}
-for name in MODELS:
-    c = choose_k(history[name])
-    before[name] = {'n_features': int(c['n_features']), 'val_acc': c['val_acc'],
-                    'best_val_acc': history[name]['val_acc'].max(),
-                    'features': c['features'].split(', ')}
-display(pd.DataFrame(before).T[['n_features', 'val_acc', 'best_val_acc', 'features']])
+    #4
+    for name in MODELS:
+        t0 = time.time()
+        history[name] = backward_elimination(name)
+        print(f'--- {name} 완료 ({(time.time() - t0) / 60:.1f}분)\n')
 
-fig, ax = plt.subplots(figsize=(8, 5))
-for name in MODELS:
-    h = history[name].sort_values('n_features')
-    ax.plot(h['n_features'], h['val_acc'] * 100, marker='o', color=COLORS[name], label=name)
-    k = before[name]['n_features']
-    ax.scatter(k, before[name]['val_acc'] * 100, s=160, facecolors='none',
-               edgecolors=COLORS[name], linewidths=2, zorder=5)
-ax.set_xticks(range(1, 16)); ax.set_xlabel('Number of features')
-ax.invert_xaxis()
-ax.set_ylabel('Validation accuracy (%)'); ax.grid(alpha=.3)
-ax.set_title(title('Before tuning'))
-ax.legend(title='○ = selected k (within 1%p of best)')
-save_jpeg(fig, 'closed_topdown_before_tuning_curve'); plt.show()
+    #5 튜닝 전 결과 + 그래프
+    before = {}
+    for name in MODELS:
+        c = choose_k(history[name])
+        before[name] = {'n_features': int(c['n_features']), 'val_acc': c['val_acc'],
+                        'best_val_acc': history[name]['val_acc'].max(),
+                        'features': c['features'].split(', ')}
+    print(pd.DataFrame(before).T[['n_features', 'val_acc', 'best_val_acc', 'features']])
 
-#6 선택 피쳐를 통한 튜닝
-GRID = {
-    'Random Forest': {'n_estimators': [100, 300, 500], 'max_depth': [None, 20, 40],
-                      'max_features': ['sqrt', 0.5]},
-    'RBF-SVM': {'svc__C': [1, 10, 30, 100, 300], 'svc__gamma': ['scale', 0.05, 0.1, 0.2, 0.3, 1]},
-    'Logistic Regression': {'logisticregression__C': [0.01, 0.1, 1, 10, 100, 1000]},
-}
-after, tune_tables = {}, {}
-for name in MODELS:
-    feats, rows = before[name]['features'], []
-    for p in ParameterGrid(GRID[name]):
-        acc = val_score(clone(common_model(name)).set_params(**p), feats)
-        rows.append({**p, 'val_acc': acc})
-        print(f'{name} {p} {acc:.4f}')
-    best = max(rows, key=lambda r: r['val_acc'])
-    after[name] = {'params': {k: v for k, v in best.items() if k != 'val_acc'}, 'val_acc': best['val_acc']}
-    tune_tables[name] = pd.DataFrame(rows).sort_values('val_acc', ascending=False)
-    tune_tables[name].to_csv(OUT / f'tuning_{name}.csv', index=False)
-    print(f'▶ {name}: {before[name]["val_acc"]:.4f} → {best["val_acc"]:.4f} {after[name]["params"]}\n')
+    fig, ax = plt.subplots(figsize=(8, 5))
+    for name in MODELS:
+        h = history[name].sort_values('n_features')
+        ax.plot(h['n_features'], h['val_acc'] * 100, marker='o', color=COLORS[name], label=name)
+        k = before[name]['n_features']
+        ax.scatter(k, before[name]['val_acc'] * 100, s=160, facecolors='none',
+                   edgecolors=COLORS[name], linewidths=2, zorder=5)
+    ax.set_xticks(range(1, 16)); ax.set_xlabel('Number of features')
+    ax.invert_xaxis()
+    ax.set_ylabel('Validation accuracy (%)'); ax.grid(alpha=.3)
+    ax.set_title(title('Before tuning'))
+    ax.legend(title='○ = selected k (within 1%p of best)')
+    save_jpeg(fig, 'closed_topdown_before_tuning_curve'); plt.close(fig)
 
-#7 튜닝 전 후 비교
-fig, ax = plt.subplots(figsize=(8, 5))
-x, w = np.arange(len(MODELS)), 0.36
-for i, name in enumerate(MODELS):
-    b0 = ax.bar(x[i] - w / 2, before[name]['val_acc'] * 100, w, color=shade(COLORS[name], .55))
-    b1 = ax.bar(x[i] + w / 2, after[name]['val_acc'] * 100, w, color=COLORS[name])
-    ax.bar_label(b0, fmt='%.1f', padding=2, fontsize=9); ax.bar_label(b1, fmt='%.1f', padding=2, fontsize=9)
-ax.set_xticks(x, [f'{n}\n(k={before[n]["n_features"]})' for n in MODELS])
-ax.set_ylabel('Validation accuracy (%)'); ax.set_ylim(0, 100); ax.grid(axis='y', alpha=.3)
-ax.set_title(title('Before / After tuning'))
-ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=shade('#555555', .55)),
-                   plt.Rectangle((0, 0), 1, 1, color='#555555')],
-          labels=['Before tuning (common HP)', 'After tuning'], loc='upper right')
-save_jpeg(fig, 'closed_topdown_before_after_tuning'); plt.show()
+    #6 선택 피쳐를 통한 튜닝
+    GRID = {
+        'Random Forest': {'n_estimators': [100, 300, 500], 'max_depth': [None, 20, 40],
+                          'max_features': ['sqrt', 0.5]},
+        'RBF-SVM': {'svc__C': [1, 10, 30, 100, 300], 'svc__gamma': ['scale', 0.05, 0.1, 0.2, 0.3, 1]},
+        'Logistic Regression': {'logisticregression__C': [0.01, 0.1, 1, 10, 100, 1000]},
+    }
+    after, tune_tables = {}, {}
+    for name in MODELS:
+        feats, rows = before[name]['features'], []
+        for p in ParameterGrid(GRID[name]):
+            acc = val_score(clone(common_model(name)).set_params(**p), feats)
+            rows.append({**p, 'val_acc': acc})
+            print(f'{name} {p} {acc:.4f}')
+        best = max(rows, key=lambda r: r['val_acc'])
+        after[name] = {'params': {k: v for k, v in best.items() if k != 'val_acc'}, 'val_acc': best['val_acc']}
+        tune_tables[name] = pd.DataFrame(rows).sort_values('val_acc', ascending=False)
+        tune_tables[name].to_csv(OUT / f'tuning_{name}.csv', index=False)
+        print(f'▶ {name}: {before[name]["val_acc"]:.4f} → {best["val_acc"]:.4f} {after[name]["params"]}\n')
 
-summary = pd.DataFrame({n: {'k': before[n]['n_features'], 'val_before': before[n]['val_acc'],
-                            'val_after': after[n]['val_acc'], 'params_after': after[n]['params'],
-                            'features': ', '.join(before[n]['features'])} for n in MODELS}).T
-display(summary); summary.to_csv(OUT / 'closed_topdown_summary.csv')
+    #7 튜닝 전 후 비교
+    fig, ax = plt.subplots(figsize=(8, 5))
+    x, w = np.arange(len(MODELS)), 0.36
+    for i, name in enumerate(MODELS):
+        b0 = ax.bar(x[i] - w / 2, before[name]['val_acc'] * 100, w, color=shade(COLORS[name], .55))
+        b1 = ax.bar(x[i] + w / 2, after[name]['val_acc'] * 100, w, color=COLORS[name])
+        ax.bar_label(b0, fmt='%.1f', padding=2, fontsize=9); ax.bar_label(b1, fmt='%.1f', padding=2, fontsize=9)
+    ax.set_xticks(x, [f'{n}\n(k={before[n]["n_features"]})' for n in MODELS])
+    ax.set_ylabel('Validation accuracy (%)'); ax.set_ylim(0, 100); ax.grid(axis='y', alpha=.3)
+    ax.set_title(title('Before / After tuning'))
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=shade('#555555', .55)),
+                       plt.Rectangle((0, 0), 1, 1, color='#555555')],
+              labels=['Before tuning (common HP)', 'After tuning'], loc='upper right')
+    save_jpeg(fig, 'closed_topdown_before_after_tuning'); plt.close(fig)
 
-#8 test
-test_rows, roc = [], {}
-for name in MODELS:
-    feats = before[name]['features']
-    model = clone(common_model(name)).set_params(**after[name]['params']).fit(X_tr[feats], y_tr)
-    pred = model.predict(X_te[feats])
-    test_rows.append({'model': name, 'k': len(feats),
-                      'accuracy': accuracy_score(y_te, pred),
-                      'precision_macro': precision_score(y_te, pred, average='macro', zero_division=0),
-                      'recall_macro': recall_score(y_te, pred, average='macro', zero_division=0)})
-    scores = (model.predict_proba(X_te[feats]) if hasattr(model, 'predict_proba')
-              else model.decision_function(X_te[feats]))
-    Y = label_binarize(y_te, classes=model.classes_)
-    grid = np.linspace(0, 1, 1001); tprs = []
-    for j in range(Y.shape[1]):
-        f, t, _ = roc_curve(Y[:, j], scores[:, j])
-        tprs.append(np.interp(grid, f, t))
-    mean_tpr = np.mean(tprs, axis=0); mean_tpr[0] = 0
-    roc[name] = (grid, mean_tpr, auc(grid, mean_tpr))
-test_df = pd.DataFrame(test_rows).set_index('model')
-test_df['macro_AUC'] = [roc[n][2] for n in MODELS]
-display((test_df * [1, 100, 100, 100, 1]).round(3)); test_df.to_csv(OUT / 'closed_topdown_test.csv')
+    summary = pd.DataFrame({n: {'k': before[n]['n_features'], 'val_before': before[n]['val_acc'],
+                                'val_after': after[n]['val_acc'], 'params_after': after[n]['params'],
+                                'features': ', '.join(before[n]['features'])} for n in MODELS}).T
+    print(summary); summary.to_csv(OUT / 'closed_topdown_summary.csv')
 
-#9 test 그래프
-METRICS = [('accuracy', 'Accuracy'), ('precision_macro', 'Precision'), ('recall_macro', 'Recall')]
-LIGHT = [0, .3, .55]
-fig, ax = plt.subplots(figsize=(9, 5))
-x, w = np.arange(len(MODELS)), 0.26
-for i, name in enumerate(MODELS):
-    for j, (col, _) in enumerate(METRICS):
-        b = ax.bar(x[i] + (j - 1) * w, test_df.loc[name, col] * 100, w, color=shade(COLORS[name], LIGHT[j]))
-        ax.bar_label(b, fmt='%.1f', padding=2, fontsize=8)
-ax.set_xticks(x, [f'{n}\n(k={int(test_df.loc[n, "k"])})' for n in MODELS])
-ax.set_ylabel('Test score (%)'); ax.set_ylim(0, 100); ax.grid(axis='y', alpha=.3)
-ax.set_title(title('After tuning'))
-ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=shade('#555555', l)) for l in LIGHT],
-          labels=[m for _, m in METRICS], loc='upper right')
-fig.text(0.01, -0.03, 'Test set (trained on train only). Precision / Recall: macro average over 95 site classes.',
-         fontsize=9, color='#444444')
-save_jpeg(fig, 'closed_topdown_test_metrics'); plt.show()
+    #8 test
+    test_rows, roc = [], {}
+    for name in MODELS:
+        feats = before[name]['features']
+        model = clone(common_model(name)).set_params(**after[name]['params']).fit(X_tr[feats], y_tr)
+        pred = model.predict(X_te[feats])
+        test_rows.append({'model': name, 'k': len(feats),
+                          'accuracy': accuracy_score(y_te, pred),
+                          'precision_macro': precision_score(y_te, pred, average='macro', zero_division=0),
+                          'recall_macro': recall_score(y_te, pred, average='macro', zero_division=0)})
+        scores = (model.predict_proba(X_te[feats]) if hasattr(model, 'predict_proba')
+                  else model.decision_function(X_te[feats]))
+        Y = label_binarize(y_te, classes=model.classes_)
+        grid = np.linspace(0, 1, 1001); tprs = []
+        for j in range(Y.shape[1]):
+            f, t, _ = roc_curve(Y[:, j], scores[:, j])
+            tprs.append(np.interp(grid, f, t))
+        mean_tpr = np.mean(tprs, axis=0); mean_tpr[0] = 0
+        roc[name] = (grid, mean_tpr, auc(grid, mean_tpr))
+    test_df = pd.DataFrame(test_rows).set_index('model')
+    test_df['macro_AUC'] = [roc[n][2] for n in MODELS]
+    print((test_df * [1, 100, 100, 100, 1]).round(3)); test_df.to_csv(OUT / 'closed_topdown_test.csv')
 
-fig, ax = plt.subplots(figsize=(6.5, 6))
-for name in MODELS:
-    f, t, a = roc[name]
-    ax.plot(f, t, color=COLORS[name], lw=2, label=f'{name} (macro AUC = {a:.3f})')
-ax.plot([0, 1], [0, 1], ls='--', color='grey', lw=1)
-ax.set_xlabel('False positive rate'); ax.set_ylabel('True positive rate')
-ax.set_title(title('After tuning')); ax.legend(loc='lower right'); ax.grid(alpha=.3)
-fig.text(0.01, -0.03, 'ROC: one-vs-rest per site, macro-averaged over 95 classes (test set).',
-         fontsize=9, color='#444444')
-save_jpeg(fig, 'closed_topdown_test_roc'); plt.show()
+    #9 test 그래프
+    METRICS = [('accuracy', 'Accuracy'), ('precision_macro', 'Precision'), ('recall_macro', 'Recall')]
+    LIGHT = [0, .3, .55]
+    fig, ax = plt.subplots(figsize=(9, 5))
+    x, w = np.arange(len(MODELS)), 0.26
+    for i, name in enumerate(MODELS):
+        for j, (col, _) in enumerate(METRICS):
+            b = ax.bar(x[i] + (j - 1) * w, test_df.loc[name, col] * 100, w, color=shade(COLORS[name], LIGHT[j]))
+            ax.bar_label(b, fmt='%.1f', padding=2, fontsize=8)
+    ax.set_xticks(x, [f'{n}\n(k={int(test_df.loc[n, "k"])})' for n in MODELS])
+    ax.set_ylabel('Test score (%)'); ax.set_ylim(0, 100); ax.grid(axis='y', alpha=.3)
+    ax.set_title(title('After tuning'))
+    ax.legend(handles=[plt.Rectangle((0, 0), 1, 1, color=shade('#555555', l)) for l in LIGHT],
+              labels=[m for _, m in METRICS], loc='upper right')
+    fig.text(0.01, -0.03, 'Test set (trained on train only). Precision / Recall: macro average over 95 site classes.',
+             fontsize=9, color='#444444')
+    save_jpeg(fig, 'closed_topdown_test_metrics'); plt.close(fig)
 
-#10 내용 정리된 .zip 파일 생성
-archive = shutil.make_archive('/content/closed_topdown_results', 'zip', OUT)
+    fig, ax = plt.subplots(figsize=(6.5, 6))
+    for name in MODELS:
+        f, t, a = roc[name]
+        ax.plot(f, t, color=COLORS[name], lw=2, label=f'{name} (macro AUC = {a:.3f})')
+    ax.plot([0, 1], [0, 1], ls='--', color='grey', lw=1)
+    ax.set_xlabel('False positive rate'); ax.set_ylabel('True positive rate')
+    ax.set_title(title('After tuning')); ax.legend(loc='lower right'); ax.grid(alpha=.3)
+    fig.text(0.01, -0.03, 'ROC: one-vs-rest per site, macro-averaged over 95 classes (test set).',
+             fontsize=9, color='#444444')
+    save_jpeg(fig, 'closed_topdown_test_roc'); plt.close(fig)
+
+    #10 내용 정리된 .zip 파일 생성
+    archive = shutil.make_archive(str(OUT.parent / (OUT.name + '_results')), 'zip', OUT)
+    print('결과 ZIP:', archive)
+    return OUT
